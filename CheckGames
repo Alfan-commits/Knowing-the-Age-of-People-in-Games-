@@ -1,0 +1,381 @@
+--[[
+Roblox Studio Lite: Friends Recent Games + Created/Updated + Join
+By: ChatGPT (AlfanHub friendly)
+Letakkan sebagai LocalScript di StarterGui.
+]]
+
+--// Services
+local Players = game:GetService("Players")
+local TeleportService = game:GetService("TeleportService")
+local MarketplaceService = game:GetService("MarketplaceService")
+local TweenService = game:GetService("TweenService")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local LP = Players.LocalPlayer
+
+--// Utils
+local function safeGetProductInfo(placeId)
+    local ok, info = pcall(MarketplaceService.GetProductInfo, MarketplaceService, placeId, Enum.InfoType.Asset)
+    if ok and typeof(info) == "table" then
+        return info
+    end
+    return nil
+end
+
+local function fmtDate(str)
+    -- info.Created / Updated biasanya ISO string. Kalau gagal, tampilkan apa adanya.
+    if typeof(str) ~= "string" then return "Unknown" end
+    -- Simple ISO -> dd Mon yyyy, hh:mm
+    local y, mo, d, hh, mm = str:match("^(%d+)%-(%d+)%-(%d+)T(%d+):(%d+)")
+    if not y then return str end
+    local months = {"Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des"}
+    mo = tonumber(mo or "1")
+    local mon = months[mo] or mo
+    return string.format("%s %s %s, %s:%s", d, mon, y, hh, mm)
+end
+
+local function notif(text)
+    if LP and LP.PlayerGui then
+        local sg = Instance.new("ScreenGui")
+        sg.ResetOnSpawn = false
+        sg.IgnoreGuiInset = true
+        sg.Name = "RSLLiteNotify"
+        sg.Parent = LP:WaitForChild("PlayerGui")
+
+        local lbl = Instance.new("TextLabel")
+        lbl.Size = UDim2.new(0, 0, 0, 36)
+        lbl.Position = UDim2.new(0.5, 0, 0.1, 0)
+        lbl.AnchorPoint = Vector2.new(0.5, 0.5)
+        lbl.BackgroundColor3 = Color3.fromRGB(25,25,25)
+        lbl.BorderSizePixel = 0
+        lbl.TextColor3 = Color3.fromRGB(255,255,255)
+        lbl.Font = Enum.Font.GothamSemibold
+        lbl.TextSize = 14
+        lbl.Text = text or "Info"
+        lbl.AutomaticSize = Enum.AutomaticSize.X
+        lbl.Parent = sg
+        lbl.BackgroundTransparency = 0.1
+        lbl.ZIndex = 10
+        lbl.ClipsDescendants = true
+        lbl.TextXAlignment = Enum.TextXAlignment.Center
+        lbl.TextYAlignment = Enum.TextYAlignment.Center
+        lbl.Padding = Instance.new("UIPadding", lbl)
+        lbl.Padding.PaddingLeft = UDim.new(0,12)
+        lbl.Padding.PaddingRight = UDim.new(0,12)
+
+        lbl.UICorner = Instance.new("UICorner", lbl)
+        lbl.UICorner.CornerRadius = UDim.new(0,12)
+
+        local twIn = TweenService:Create(lbl, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Size = UDim2.new(0, lbl.TextBounds.X + 24, 0, 36)})
+        twIn:Play()
+        task.delay(2.2, function()
+            local twOut = TweenService:Create(lbl, TweenInfo.new(0.24, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {BackgroundTransparency = 1, TextTransparency = 1})
+            twOut:Play()
+            twOut.Completed:Wait()
+            sg:Destroy()
+        end)
+    end
+end
+
+--// GUI Build
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "RobloxStudioLite"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.IgnoreGuiInset = false
+ScreenGui.Parent = LP:WaitForChild("PlayerGui")
+
+local Main = Instance.new("Frame")
+Main.Name = "Main"
+Main.Size = UDim2.new(0, 520, 0, 360)
+Main.Position = UDim2.new(0.5, -260, 0.5, -180)
+Main.BackgroundColor3 = Color3.fromRGB(18,18,20)
+Main.BorderSizePixel = 0
+Main.Active = true
+Main.ClipsDescendants = true
+Main.Parent = ScreenGui
+
+local Corner = Instance.new("UICorner", Main)
+Corner.CornerRadius = UDim.new(0,16)
+
+local Shadow = Instance.new("ImageLabel", Main)
+Shadow.Size = UDim2.new(1, 60, 1, 60)
+Shadow.Position = UDim2.new(0, -30, 0, -30)
+Shadow.BackgroundTransparency = 1
+Shadow.Image = "rbxassetid://5028857084"
+Shadow.ImageTransparency = 0.35
+Shadow.ScaleType = Enum.ScaleType.Slice
+Shadow.SliceCenter = Rect.new(24,24,276,276)
+Shadow.ZIndex = 0
+
+local Header = Instance.new("Frame", Main)
+Header.Size = UDim2.new(1,0,0,44)
+Header.BackgroundColor3 = Color3.fromRGB(28,28,32)
+Header.BorderSizePixel = 0
+local HeaderCorner = Instance.new("UICorner", Header)
+HeaderCorner.CornerRadius = UDim.new(0,16)
+
+local Title = Instance.new("TextLabel", Header)
+Title.Size = UDim2.new(1, -100, 1, 0)
+Title.Position = UDim2.new(0, 16, 0, 0)
+Title.BackgroundTransparency = 1
+Title.Text = "Roblox Studio Lite — Friends' Games"
+Title.Font = Enum.Font.GothamSemibold
+Title.TextSize = 16
+Title.TextColor3 = Color3.fromRGB(255,255,255)
+Title.TextXAlignment = Enum.TextXAlignment.Left
+
+local BtnMin = Instance.new("TextButton", Header)
+BtnMin.Size = UDim2.new(0, 32, 0, 32)
+BtnMin.Position = UDim2.new(1, -40, 0.5, -16)
+BtnMin.Text = "○"
+BtnMin.Font = Enum.Font.GothamBold
+BtnMin.TextSize = 18
+BtnMin.TextColor3 = Color3.fromRGB(230,230,230)
+BtnMin.BackgroundColor3 = Color3.fromRGB(40,40,46)
+BtnMin.BorderSizePixel = 0
+local BtnMinCorner = Instance.new("UICorner", BtnMin)
+BtnMinCorner.CornerRadius = UDim.new(1,0)
+
+local Content = Instance.new("Frame", Main)
+Content.Size = UDim2.new(1, -24, 1, -44-24-80)
+Content.Position = UDim2.new(0, 12, 0, 56)
+Content.BackgroundTransparency = 1
+
+local List = Instance.new("ScrollingFrame", Content)
+List.Size = UDim2.new(1,0,1,0)
+List.CanvasSize = UDim2.new(0,0,0,0)
+List.ScrollBarThickness = 6
+List.BackgroundTransparency = 1
+local UIList = Instance.new("UIListLayout", List)
+UIList.Padding = UDim.new(0,8)
+UIList.SortOrder = Enum.SortOrder.LayoutOrder
+
+local Controls = Instance.new("Frame", Main)
+Controls.Size = UDim2.new(1, -24, 0, 72)
+Controls.Position = UDim2.new(0, 12, 1, -12-72)
+Controls.BackgroundColor3 = Color3.fromRGB(24,24,28)
+Controls.BorderSizePixel = 0
+local ControlsCorner = Instance.new("UICorner", Controls)
+ControlsCorner.CornerRadius = UDim.new(0,12)
+
+local Refresh = Instance.new("TextButton", Controls)
+Refresh.Size = UDim2.new(0, 120, 0, 36)
+Refresh.Position = UDim2.new(0, 12, 0, 18)
+Refresh.Text = "Refresh"
+Refresh.Font = Enum.Font.GothamSemibold
+Refresh.TextSize = 14
+Refresh.TextColor3 = Color3.fromRGB(255,255,255)
+Refresh.BackgroundColor3 = Color3.fromRGB(45,45,55)
+Refresh.BorderSizePixel = 0
+local RefreshCorner = Instance.new("UICorner", Refresh)
+RefreshCorner.CornerRadius = UDim.new(0,10)
+
+local PlaceBox = Instance.new("TextBox", Controls)
+PlaceBox.Size = UDim2.new(1, -120-12-12-100, 0, 36)
+PlaceBox.Position = UDim2.new(0, 12+120+12, 0, 18)
+PlaceBox.PlaceholderText = "Masukkan PlaceId untuk cek Created/Updated & Join"
+PlaceBox.Text = ""
+PlaceBox.ClearTextOnFocus = false
+PlaceBox.Font = Enum.Font.Gotham
+PlaceBox.TextSize = 14
+PlaceBox.TextColor3 = Color3.fromRGB(230,230,230)
+PlaceBox.BackgroundColor3 = Color3.fromRGB(34,34,40)
+PlaceBox.BorderSizePixel = 0
+local PlaceCorner = Instance.new("UICorner", PlaceBox)
+PlaceCorner.CornerRadius = UDim.new(0,10)
+
+local GoBtn = Instance.new("TextButton", Controls)
+GoBtn.Size = UDim2.new(0, 100, 0, 36)
+GoBtn.Position = UDim2.new(1, -12-100, 0, 18)
+GoBtn.Text = "Cek & Join"
+GoBtn.Font = Enum.Font.GothamSemibold
+GoBtn.TextSize = 14
+GoBtn.TextColor3 = Color3.fromRGB(255,255,255)
+GoBtn.BackgroundColor3 = Color3.fromRGB(60,60,72)
+GoBtn.BorderSizePixel = 0
+local GoCorner = Instance.new("UICorner", GoBtn)
+GoCorner.CornerRadius = UDim.new(0,10)
+
+-- Minimized bubble
+local Bubble = Instance.new("TextButton")
+Bubble.Size = UDim2.new(0, 56, 0, 56)
+Bubble.Position = UDim2.new(0.06, 0, 0.72, 0)
+Bubble.Text = "RSL"
+Bubble.Font = Enum.Font.GothamBold
+Bubble.TextSize = 16
+Bubble.TextColor3 = Color3.fromRGB(255,255,255)
+Bubble.BackgroundColor3 = Color3.fromRGB(45,45,55)
+Bubble.BorderSizePixel = 0
+Bubble.Visible = false
+local BubbleCorner = Instance.new("UICorner", Bubble)
+BubbleCorner.CornerRadius = UDim.new(1,0)
+Bubble.Parent = ScreenGui
+
+-- Make draggable (Header to drag Main; Bubble draggable too)
+local dragging = false
+local dragStart, startPos
+
+local function makeDraggable(handle, frame)
+    handle.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = input.Position
+            startPos = frame.Position
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then
+                    dragging = false
+                end
+            end)
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+            local delta = input.Position - dragStart
+            frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+        end
+    end)
+end
+
+makeDraggable(Header, Main)
+makeDraggable(Bubble, Bubble)
+
+-- Row builder
+local function makeRow(data)
+    -- data: {username, placeId, jobId}
+    local info = safeGetProductInfo(data.placeId)
+    local created = info and info.Created or "Unknown"
+    local updated = info and info.Updated or "Unknown"
+    local gameName = info and info.Name or ("Place "..tostring(data.placeId))
+
+    local row = Instance.new("Frame")
+    row.Size = UDim2.new(1, -8, 0, 74)
+    row.BackgroundColor3 = Color3.fromRGB(30,30,36)
+    row.BorderSizePixel = 0
+    row.Parent = List
+    local rCorner = Instance.new("UICorner", row)
+    rCorner.CornerRadius = UDim.new(0,10)
+
+    local top = Instance.new("TextLabel", row)
+    top.Position = UDim2.new(0, 12, 0, 8)
+    top.Size = UDim2.new(1, -24-120, 0, 20)
+    top.BackgroundTransparency = 1
+    top.Font = Enum.Font.GothamSemibold
+    top.TextSize = 14
+    top.TextXAlignment = Enum.TextXAlignment.Left
+    top.TextColor3 = Color3.fromRGB(255,255,255)
+    top.Text = string.format("%s — %s", data.username or "User", gameName)
+
+    local sub = Instance.new("TextLabel", row)
+    sub.Position = UDim2.new(0, 12, 0, 32)
+    sub.Size = UDim2.new(1, -24-120, 0, 18)
+    sub.BackgroundTransparency = 1
+    sub.Font = Enum.Font.Gotham
+    sub.TextSize = 12
+    sub.TextXAlignment = Enum.TextXAlignment.Left
+    sub.TextColor3 = Color3.fromRGB(200,200,200)
+    sub.Text = string.format("PlaceId: %s  •  Created: %s  •  Updated: %s", tostring(data.placeId), fmtDate(created), fmtDate(updated))
+
+    local join = Instance.new("TextButton", row)
+    join.Size = UDim2.new(0, 96, 0, 34)
+    join.Position = UDim2.new(1, -12-96, 0.5, -17)
+    join.Text = "Join"
+    join.Font = Enum.Font.GothamSemibold
+    join.TextSize = 14
+    join.TextColor3 = Color3.fromRGB(255,255,255)
+    join.BackgroundColor3 = Color3.fromRGB(70,70,84)
+    join.BorderSizePixel = 0
+    local jCorner = Instance.new("UICorner", join)
+    jCorner.CornerRadius = UDim.new(0,8)
+
+    join.MouseButton1Click:Connect(function()
+        notif("Teleporting...")
+        local ok, err = pcall(function()
+            if data.jobId and tostring(data.jobId) ~= "" then
+                TeleportService:TeleportToPlaceInstance(data.placeId, data.jobId, LP)
+            else
+                TeleportService:Teleport(data.placeId, LP)
+            end
+        end)
+        if not ok then
+            notif("Gagal join: "..tostring(err))
+        end
+    end)
+end
+
+local function clearList()
+    for _,child in ipairs(List:GetChildren()) do
+        if child:IsA("Frame") then child:Destroy() end
+    end
+    List.CanvasSize = UDim2.new(0,0,0,0)
+end
+
+local function updateCanvas()
+    task.wait() -- allow layout update
+    local total = 0
+    for _,child in ipairs(List:GetChildren()) do
+        if child:IsA("Frame") then
+            total += child.AbsoluteSize.Y + UIList.Padding.Offset
+        end
+    end
+    List.CanvasSize = UDim2.new(0,0,0, math.max(0, total))
+end
+
+local function fetchFriendsNow()
+    clearList()
+    notif("Mengambil teman online...")
+    local ok, friends = pcall(function()
+        -- Argument = max friends, default 200
+        return LP:GetFriendsOnline(200)
+    end)
+    if not ok or typeof(friends) ~= "table" then
+        notif("Gagal ambil data teman.")
+        return
+    end
+
+    local count = 0
+    for _,f in ipairs(friends) do
+        -- f fields biasanya: UserId, Username, IsOnline, LastLocation, PlaceId, GameId (jobId)
+        if f.PlaceId and tonumber(f.PlaceId) then
+            count += 1
+            makeRow({
+                username = f.Username or ("User"..tostring(f.UserId or "")),
+                placeId = tonumber(f.PlaceId),
+                jobId = f.GameId -- jobId
+            })
+        end
+    end
+    if count == 0 then
+        notif("Tidak ada teman yang sedang bermain (joinable).")
+    end
+    updateCanvas()
+end
+
+Refresh.MouseButton1Click:Connect(fetchFriendsNow)
+
+GoBtn.MouseButton1Click:Connect(function()
+    local pid = tonumber(PlaceBox.Text)
+    if not pid then
+        notif("Masukkan PlaceId yang valid.")
+        return
+    end
+    clearList()
+    makeRow({username = "Manual", placeId = pid, jobId = nil})
+    updateCanvas()
+end)
+
+-- Minimize / Restore
+BtnMin.MouseButton1Click:Connect(function()
+    Main.Visible = false
+    Bubble.Visible = true
+    notif("Minimized")
+end)
+
+Bubble.MouseButton1Click:Connect(function()
+    Bubble.Visible = false
+    Main.Visible = true
+end)
+
+-- Auto-load data saat GUI muncul
+task.delay(0.4, fetchFriendsNow)
+notif("Roblox Studio Lite aktif!")
